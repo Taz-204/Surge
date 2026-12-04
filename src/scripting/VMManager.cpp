@@ -111,7 +111,8 @@ ScriptId VMManager::load(std::string name, std::string_view source, CapabilitySe
 
     // One thread per script, anchored in the registry so it is not collected early.
     s.thread = lua_newthread(L_);
-    s.threadRef = luaL_ref(L_, LUA_REGISTRYINDEX);  // pops the thread
+    s.threadRef = lua_ref(L_, -1);  // does not pop, so remove the thread ourselves
+    lua_pop(L_, 1);
 
     luaL_sandboxthread(s.thread);
     registry_.installInto(s.thread, s.grants);
@@ -181,7 +182,7 @@ void VMManager::unload(ScriptId id) {
     if (!s || s->state == ScriptState::Running || s->state == ScriptState::Unloaded) {
         return;
     }
-    luaL_unref(L_, LUA_REGISTRYINDEX, s->threadRef);
+    lua_unref(L_, s->threadRef);
     s->threadRef = 0;
     s->thread = nullptr;
     s->state = ScriptState::Unloaded;
