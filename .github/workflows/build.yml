@@ -18,8 +18,8 @@ jobs:
         run: cmake --build build --config Release
 
       - name: Self-test
-        # Runs the self-test, then the console sees end-of-input and exits. Fails if any check fails.
-        run: echo quit | .\build\Release\vortex_script_host.exe
+        # Runs the self-test and exits 0 only if every check passes.
+        run: .\build\Release\vortex_script_host.exe --selftest
 
       - name: Upload build
         uses: actions/upload-artifact@v4

@@ -35,5 +35,18 @@ target_include_directories(vortex_scripting PUBLIC
 )
 target_link_libraries(vortex_scripting PUBLIC Luau.VM Luau.Compiler)
 
-add_executable(vortex_script_host src/main.cpp)
-target_link_libraries(vortex_script_host PRIVATE vortex_scripting)
+set(HOST_SOURCES
+    src/main.cpp
+    src/SelfTest.cpp
+    src/Console.cpp
+)
+
+if(WIN32)
+    list(APPEND HOST_SOURCES src/gui/GuiApp.cpp)
+    # WIN32 builds a windowed app (no console window on double-click).
+    add_executable(vortex_script_host WIN32 ${HOST_SOURCES})
+    target_link_libraries(vortex_script_host PRIVATE vortex_scripting comctl32 comdlg32 gdi32 user32)
+else()
+    add_executable(vortex_script_host ${HOST_SOURCES})
+    target_link_libraries(vortex_script_host PRIVATE vortex_scripting)
+endif()
