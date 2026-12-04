@@ -35,5 +35,5 @@ target_include_directories(vortex_scripting PUBLIC
 )
 target_link_libraries(vortex_scripting PUBLIC Luau.VM Luau.Compiler)
 
-add_executable(vortex_script_demo src/main.cpp)
-target_link_libraries(vortex_script_demo PRIVATE vortex_scripting)
+add_executable(vortex_script_host src/main.cpp)
+target_link_libraries(vortex_script_host PRIVATE vortex_scripting)

@@ -17,11 +17,12 @@ jobs:
       - name: Build
         run: cmake --build build --config Release
 
-      - name: Run demo
-        run: .\build\Release\vortex_script_demo.exe
+      - name: Self-test
+        # Runs the self-test, then the console sees end-of-input and exits. Fails if any check fails.
+        run: echo quit | .\build\Release\vortex_script_host.exe
 
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
-          name: vortex-script-demo-windows
-          path: build/Release/vortex_script_demo.exe
+          name: vortex-script-host-windows
+          path: build/Release/vortex_script_host.exe

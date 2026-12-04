@@ -1,62 +1,77 @@
-# Vortex Luau Scripting Host (starter)
+# Vortex Luau Scripting Host
 
-A minimal embedding of Luau for `Vortex.exe`. It covers VM setup, sandboxing, a time budget, a capability-gated binding registry, and script lifecycle with error records.
+One Windows executable, `vortex_script_host.exe`, that embeds Luau. There is no server and no network component. On start it runs a self-test, then opens an interactive console in the same window.
 
-**Status:** written against the Luau C API without a local build. Build it once against your Luau version before relying on it (see *Verify first* below).
+## Using it
+
+Double-click `vortex_script_host.exe`, or run it from PowerShell. The self-test prints 11 checks, then the `vortex>` prompt appears.
+
+Commands:
+
+```
+load <name> <file> [grant ...]   compile and load a script; grants such as "log"
+run <id>                         run a script for one time slice
+reload <id> <file>               hot-reload a script
+unload <id>                      release a script
+list                             show scripts and their versions
+errors                           show recorded errors
+help, quit
+```
+
+Example session:
+
+```
+load game hello.luau log
+run 1
+reload 1 hello_v2.luau
+run 1
+```
+
+`hello.luau` contains `vortex.log.info("hello")`. Script file paths are relative to the folder you run the exe from.
+
+## Hot reload
+
+`reload` compiles the new source before touching the running version. If it doesn't compile, the old version keeps running. If it compiles but fails during its first run, the host rolls back to the last version that completed a run and logs a warning. Later failures in a version that has already run are not rolled back.
 
 ## Layout
 
 ```
-src/scripting/ScriptTypes.h      Ids, states, error records
-src/scripting/VMManager.{h,cpp}  Owns lua_State, allocator, interrupt budget, lifecycle
-src/scripting/BindingRegistry.*  Host function registry; builds the per-script `vortex` table
+src/scripting/ScriptTypes.h      IDs, states, error records
+src/scripting/VMManager.{h,cpp}  Luau state, sandboxing, time budget, memory cap, lifecycle, reload and rollback
+src/scripting/BindingRegistry.*  Host functions; builds each script's `vortex` table
 src/bindings/CoreBindings.*      Built-in bindings (vortex.log.*)
-src/main.cpp                     Demo harness
+src/main.cpp                     Self-test and console
 ```
 
 ## Build
 
 ```sh
-cmake -S . -B build                          # fetches Luau from GitHub
-cmake -S . -B build -DLUAU_SOURCE_DIR=/path/to/luau   # or use an existing checkout
+cmake -S . -B build
 cmake --build build --config Release
-./build/vortex_script_demo
+build\Release\vortex_script_host.exe
 ```
 
-The default is Luau `0.745`, the latest GitHub release I could confirm. Set `VORTEX_LUAU_TAG` to the exact version `Vortex.exe` uses if it differs.
+To use a local Luau checkout instead of downloading it, add `-DLUAU_SOURCE_DIR=C:\path\to\luau`. The default Luau version is set by `VORTEX_LUAU_TAG` (`0.745`). Set it to the version `Vortex.exe` uses.
 
-## How it works
+## Sandboxing and limits
 
-- **Isolation:** each script gets its own thread from `lua_newthread`, made with `luaL_sandboxthread`. Scripts share read-only libraries but cannot change globals for each other.
-- **Capabilities:** a binding has an optional capability. A script receives only the bindings it was granted, so an ungranted call fails as an unknown name (`vortex.log` is nil for a script without `log`).
-- **Budget:** a per-resume wall-clock slice, checked from Luau's interrupt hook. Luau does not expose instruction counts, so this is time-based, not instruction-based.
-- **Memory:** a custom allocator enforces `memoryLimitBytes`. Allocations past the limit fail, and Luau reports a memory error in the running script.
-- **Errors:** every compile, runtime, binding, or budget failure becomes a `ScriptError` with a phase, message, and best-effort traceback. Errors go to the error sink and to `errors()`. Failed scripts do not affect other scripts.
+- Each script runs on its own thread with sandboxed globals.
+- A script only sees the bindings it was granted. An ungranted `vortex.*` table does not exist for it.
+- Each run is limited to a time slice (250 ms by default). Luau does not expose instruction counts, so the limit is time-based.
+- Memory is capped by a custom allocator (64 MB by default).
+- Failures in one script don't affect others.
 
 ## Adding a binding
 
-1. Write a `lua_CFunction` in `src/bindings/` (or a new file). Validate arguments and raise errors with a `"vortex: "` prefix so they are classified as Binding errors.
-2. Register it in a registration function:
-   ```cpp
-   registry.add({"vortex.workspace.open", "workspace.read", workspaceOpen});
-   ```
-3. Call that registration function from `VMManager`'s constructor, or from the host via `vm.addBinding(...)`.
-4. Grant the capability when loading scripts: `vm.load("name", src, {"workspace.read"})`.
+1. Write a `lua_CFunction` in `src/bindings/`. Raise errors with a `"vortex: "` prefix so they are classified as binding errors.
+2. Register it: `registry.add({"vortex.workspace.open", "workspace.read", workspaceOpen});`
+3. Grant the capability when loading: `load name file workspace.read`.
 
-Bindings added after a script is loaded do not appear in that script. Reload it to pick them up.
+Bindings added after a script loads are not visible to it until it is reloaded.
 
-## Known gaps
+## Limits
 
-- No yielding host calls yet. Scripts run to completion or budget expiry within one `run()`.
-- No IPC, no hot reload, no state persistence across reloads.
-- The VM is not thread-safe. Marshal all calls onto one thread.
-
-## Verify first
-
-These parts depend on the exact Luau version and should be checked against its headers before you rely on them:
-
-- `lua_callbacks(L)->userdata` and `->interrupt` (interrupt signature `(lua_State*, int gc)`)
-- `luau_load(...)` with `env = 0` uses the thread's sandboxed globals
-- `luaL_traceback` on an errored thread returns a usable stack
-- `luaL_ref` / `luaL_unref` are available through `lualib.h`
-- Luau's CMake target names (`Luau.VM`, `Luau.Compiler`) and option names (`LUAU_BUILD_CLI`, `LUAU_BUILD_TESTS`)
+- Scripts run to completion or budget expiry within one `run`. There are no yielding host calls yet.
+- Reloads don't carry state over; each version starts fresh.
+- Not thread-safe. Use it from the console thread only.
+- Built and tested on Linux with GCC against Luau 0.745. The Windows build runs in CI, and the self-test runs there too.
