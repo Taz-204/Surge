@@ -185,7 +185,7 @@ void VMManager::rollback(ScriptInfo& s) {
     hostLog(LogLevel::Warn, "rolled back '" + s.name + "' to its last working version");
 }
 
-ScriptState VMManager::run(ScriptId id) {
+ScriptState VMManager::run(ScriptId id, std::chrono::milliseconds budget) {
     ScriptInfo* s = find(id);
     if (!s) {
         return ScriptState::Unloaded;
@@ -196,7 +196,7 @@ ScriptState VMManager::run(ScriptId id) {
 
     current_ = s;
     budgetHit_ = false;
-    deadline_ = std::chrono::steady_clock::now() + cfg_.timeSlice;
+    deadline_ = std::chrono::steady_clock::now() + budget;
     deadlineActive_ = true;
     s->state = ScriptState::Running;
 

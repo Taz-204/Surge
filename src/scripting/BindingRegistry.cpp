@@ -56,7 +56,12 @@ void BindingRegistry::installInto(lua_State* T, const CapabilitySet& grants) con
             cur = lua_gettop(T);
         }
 
-        lua_pushcfunction(T, spec.fn, spec.name.c_str());
+        if (spec.upvalue) {
+            lua_pushlightuserdata(T, spec.upvalue);
+            lua_pushcclosure(T, spec.fn, spec.name.c_str(), 1);
+        } else {
+            lua_pushcfunction(T, spec.fn, spec.name.c_str());
+        }
         lua_setfield(T, cur, parts.back().c_str());
         lua_settop(T, root);  // drop intermediates, keep `vortex` on top
     }

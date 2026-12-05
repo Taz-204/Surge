@@ -1,0 +1,5 @@
+{
+  "plugins": [
+    "vortex_sample_plugin.dll"
+  ]
+}

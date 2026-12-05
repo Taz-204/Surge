@@ -1,12 +1,15 @@
 // Vortex script host.
-//   Windows: opens the script window. `--selftest` runs the checks and exits with 0/1;
-//            `--console` runs the text console instead.
-//   Other:   `--selftest` runs the checks; otherwise the text console runs.
+//   Windows: opens the script window. Text modes: `--selftest`, `--console`.
+//            Service modes: `--serve` (named pipe), `--serve-stdio` (protocol over stdin/stdout).
+//   Other:   `--selftest`, `--serve-stdio`; otherwise the text console runs.
+// Service modes accept `--plugins <config.json>` to load plugin DLLs (Windows).
 #include "Console.h"
 #include "SelfTest.h"
+#include "ServeMode.h"
 
 #include <iostream>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 
@@ -19,11 +22,13 @@
 #include <windows.h>
 
 #include "gui/GuiApp.h"
+#include "ipc/PipeServer.h"
 
 namespace {
 
 // The exe uses the Windows subsystem, so it has no console. Attach to the parent's
 // console (if launched from a shell) or open a new one, and point the standard streams at it.
+// Never used for --serve-stdio: there stdin and stdout are the protocol pipe.
 void attachConsoleForText() {
     if (AttachConsole(ATTACH_PARENT_PROCESS) || AllocConsole()) {
         FILE* f = nullptr;
@@ -36,14 +41,22 @@ void attachConsoleForText() {
 }  // namespace
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*previous*/, LPSTR commandLine, int showCommand) {
-    const std::string args = commandLine ? commandLine : "";
-    if (args.find("--selftest") != std::string::npos) {
+    const std::vector<std::string> args = vortex::host::splitArgs(commandLine ? commandLine : "");
+
+    if (vortex::host::hasArg(args, "--selftest")) {
         attachConsoleForText();
         return vortex::host::runSelfTest(std::cout) ? 0 : 1;
     }
-    if (args.find("--console") != std::string::npos) {
+    if (vortex::host::hasArg(args, "--console")) {
         attachConsoleForText();
         return vortex::host::runConsole(std::cin, std::cout);
+    }
+    if (vortex::host::hasArg(args, "--serve")) {
+        attachConsoleForText();
+        return vortex::host::runPipeServe(args);
+    }
+    if (vortex::host::hasArg(args, "--serve-stdio")) {
+        return vortex::host::runServeStdio(args, std::cin, std::cout);
     }
     return vortex::gui::runGui(instance, showCommand);
 }
@@ -51,9 +64,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*previous*/, LPSTR commandLine
 #else
 
 int main(int argc, char** argv) {
-    const std::string mode = argc > 1 ? argv[1] : "";
-    if (mode == "--selftest") {
+    const std::vector<std::string> args(argv + 1, argv + argc);
+    if (vortex::host::hasArg(args, "--selftest")) {
         return vortex::host::runSelfTest(std::cout) ? 0 : 1;
+    }
+    if (vortex::host::hasArg(args, "--serve-stdio")) {
+        return vortex::host::runServeStdio(args, std::cin, std::cout);
+    }
+    if (vortex::host::hasArg(args, "--serve")) {
+        std::cerr << "the named pipe server is Windows only; use --serve-stdio\n";
+        return 2;
     }
     return vortex::host::runConsole(std::cin, std::cout);
 }

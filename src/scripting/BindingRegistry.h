@@ -13,6 +13,9 @@ struct BindingSpec {
     std::string name;        // full path, e.g. "vortex.log.info"
     std::string capability;  // empty means always available
     lua_CFunction fn;
+    // Optional. When set, fn receives it as lua_upvalueindex(1), which lets one
+    // C function serve many bindings (used by plugin trampolines).
+    void* upvalue = nullptr;
 };
 
 // Holds every host function the VM can expose. Each script receives only the

@@ -79,7 +79,9 @@ public:
     bool reload(ScriptId id, std::string_view source);
 
     // Resumes the script for one time slice and returns its resulting state.
-    ScriptState run(ScriptId id);
+    ScriptState run(ScriptId id) { return run(id, cfg_.timeSlice); }
+    // Same, with an explicit wall-clock budget for this resume only.
+    ScriptState run(ScriptId id, std::chrono::milliseconds budget);
 
     // Releases the script's thread. Refused while the script is Running.
     void unload(ScriptId id);
